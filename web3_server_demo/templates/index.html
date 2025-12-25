@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web3 Server Demo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            width: 400px;
+        }
+
+        button {
+            background-color: #3b82f6;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin-top: 10px;
+            width: 100%;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #2563eb;
+        }
+
+        button:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 20px;
+            font-weight: bold;
+            color: #374151;
+            min-height: 24px;
+        }
+
+        .success {
+            color: #10b981 !important;
+        }
+
+        .error {
+            color: #ef4444 !important;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        #wallet-info {
+            margin-bottom: 20px;
+            text-align: left;
+            background: #f9fafb;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #e5e7eb;
+            font-family: monospace;
+            font-size: 0.9em;
+            word-break: break-all;
+        }
+    </style>
+    <!-- Import Ethers.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"
+        type="application/javascript"></script>
+</head>
+
+<body>
+
+    <div class="container" style="width: 800px; max-width: 95%;">
+        <h1>Web3 IoT Dashboard</h1>
+        <p>Login to view Real-time Data & Rewards</p>
+
+        <div id="wallet-info" class="hidden">
+            <strong>Connected:</strong> <span id="address-display"></span>
+            <br>
+            <strong>Your Balance:</strong> <span id="my-balance" style="color: #10b981; font-weight: bold;">0.00</span>
+            RLD
+        </div>
+
+        <div id="system-info" style="margin: 10px 0; padding: 10px; background: #e0f2fe; border-radius: 5px;">
+            <strong>Reward Pool:</strong> <span id="pool-display">1000.00</span> RLD
+        </div>
+
+        <button id="btn-connect">Connect Wallet</button>
+        <button id="btn-login" class="hidden" disabled>Sign & Login</button>
+
+        <div id="status"></div>
+
+        <!-- IoT Dashboard Section -->
+        <div id="dashboard-section" class="hidden" style="margin-top: 20px;">
+            <h3>Live IoT Feed</h3>
+            <table border="1" style="width:100%; border-collapse: collapse; text-align: center;">
+                <thead>
+                    <tr style="background: #f3f4f6;">
+                        <th>Device ID</th>
+                        <th>Wallet</th>
+                        <th>Temp (°C)</th>
+                        <th>Hum (%)</th>
+                        <th>DewPoint</th>
+                        <th>Msgs Sent</th>
+                        <th>Earned RLD</th>
+                    </tr>
+                </thead>
+                <tbody id="iot-table-body">
+                    <!-- Rows added dynamically -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Marketplace Section -->
+        <div id="marketplace-section" class="hidden" style="margin-top: 30px;">
+            <h3>Marketplace</h3>
+            <div style="display: flex; justify-content: space-around; gap: 20px;">
+                <!-- Item 1 -->
+                <div class="card" style="border:1px solid #ddd; padding:10px; border-radius:8px; width:45%;">
+                    <h4>Water Cup</h4>
+                    <div
+                        style="height:100px; background:#eee; display:flex; align-items:center; justify-content:center;">
+                        <!-- Placeholder for Image -->
+                        <span style="font-size:30px;">🥤</span>
+                    </div>
+                    <p>Price: <strong>2.0 RLD</strong></p>
+                    <button class="btn-redeem" data-id="item_1">Redeem</button>
+                </div>
+                <!-- Item 2 -->
+                <div class="card" style="border:1px solid #ddd; padding:10px; border-radius:8px; width:45%;">
+                    <h4>Notebook</h4>
+                    <div
+                        style="height:100px; background:#eee; display:flex; align-items:center; justify-content:center;">
+                        <!-- Placeholder for Image -->
+                        <span style="font-size:30px;">📓</span>
+                    </div>
+                    <p>Price: <strong>1.0 RLD</strong></p>
+                    <button class="btn-redeem" data-id="item_2">Redeem</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Socket.IO Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.js"></script>
+    <script src="/static/js/logic.js"></script>
+</body>
+
+</html>

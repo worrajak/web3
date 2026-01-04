@@ -1,0 +1,220 @@
+// ============================================================================
+// STM32 LoRaWAN CAT RID01 - MINIMAL OTAA JOIN TEST
+// ============================================================================
+// Hardware: STM32F103C8 (Blue Pill) + RFM95 LoRa Module
+// Band: AS923-1 (923.2 MHz - Helium Thailand)
+// Goal: OTAA Join Only - No sensors, no transmission
+// ============================================================================
+
+#include <Arduino.h>
+#include <lmic.h>
+#include <hal/hal.h>
+#include <SPI.h>
+
+// ===== SERIAL CONFIGURATION =====
+HardwareSerial Serial1(USART1);
+#define DEBUG_SERIAL Serial1
+
+// ===== LoRaWAN OTAA CREDENTIALS (HELIUM) =====
+// Get these from Helium Console
+static const u1_t PROGMEM DEVEUI[8] = {
+  0x7F, 0x66, 0xEA, 0x12, 0xF1, 0xF9, 0x81, 0x60
+};
+
+static const u1_t PROGMEM APPEUI[8] = {
+  0x72, 0x3B, 0xBE, 0xB7, 0xB9, 0xF9, 0x81, 0x60
+};
+
+static const u1_t PROGMEM APPKEY[16] = {
+  0xA9, 0x7D, 0x77, 0x73, 0x56, 0x00, 0xD6, 0x4A, 0x54, 0xED, 0x9D, 0xD0, 0x93, 0xDD, 0x38, 0xDE
+};
+
+void os_getArtEui(u1_t* buf) {
+  memcpy_P(buf, APPEUI, 8);
+}
+
+void os_getDevEui(u1_t* buf) {
+  memcpy_P(buf, DEVEUI, 8);
+}
+
+void os_getDevKey(u1_t* buf) {
+  memcpy_P(buf, APPKEY, 16);
+}
+
+// ===== RADIO PINS (RFM95) =====
+#define RFM95_CS   PB12
+#define RFM95_RST  PA8
+#define RFM95_INT  PB1
+
+const lmic_pinmap lmic_pins = {
+  .nss = RFM95_CS,
+  .rxtx = LMIC_UNUSED_PIN,
+  .rst = RFM95_RST,
+  .dio = {RFM95_INT, PB0, PA7}
+};
+
+// ===== LMIC STATE =====
+static osjob_t sendjob;
+bool joined = false;
+unsigned long joinStartTime = 0;
+unsigned long lastStatusTime = 0;
+
+// ===== EVENT HANDLER =====
+void onEvent(ev_t ev) {
+  DEBUG_SERIAL.print(millis() / 1000);
+  DEBUG_SERIAL.print("s: ");
+
+  switch(ev) {
+    case EV_SCAN_TIMEOUT:
+      DEBUG_SERIAL.println(F("[EV] SCAN_TIMEOUT"));
+      break;
+    case EV_BEACON_FOUND:
+      DEBUG_SERIAL.println(F("[EV] BEACON_FOUND"));
+      break;
+    case EV_BEACON_MISSED:
+      DEBUG_SERIAL.println(F("[EV] BEACON_MISSED"));
+      break;
+    case EV_BEACON_TRACKED:
+      DEBUG_SERIAL.println(F("[EV] BEACON_TRACKED"));
+      break;
+    case EV_JOINING:
+      DEBUG_SERIAL.println(F("[JOIN] Attempt OTAA join..."));
+      break;
+    case EV_JOINED:
+      DEBUG_SERIAL.println(F("\n\n╔════════════════════════════════════╗"));
+      DEBUG_SERIAL.println(F("║   ✓ OTAA JOIN SUCCESSFUL!          ║"));
+      DEBUG_SERIAL.println(F("╚════════════════════════════════════╝"));
+      DEBUG_SERIAL.print(F("[JOIN] Time to join: "));
+      DEBUG_SERIAL.print((millis() - joinStartTime) / 1000);
+      DEBUG_SERIAL.println(F(" seconds"));
+      
+      // Show network session keys
+      DEBUG_SERIAL.print(F("[SESSION] NetID: "));
+      DEBUG_SERIAL.println(LMIC.netid);
+      DEBUG_SERIAL.print(F("[SESSION] DevAddr: "));
+      DEBUG_SERIAL.println(LMIC.devaddr, HEX);
+      
+      joined = true;
+      break;
+    case EV_RFU1:
+      DEBUG_SERIAL.println(F("[EV] RFU1"));
+      break;
+    case EV_JOIN_FAILED:
+      DEBUG_SERIAL.println(F("[JOIN] Join FAILED - retrying..."));
+      break;
+    case EV_REJOIN_FAILED:
+      DEBUG_SERIAL.println(F("[JOIN] Re-join FAILED - retrying..."));
+      break;
+    case EV_TXCOMPLETE:
+      DEBUG_SERIAL.println(F("[TX] TXCOMPLETE"));
+      break;
+    case EV_LOST_TSYNC:
+      DEBUG_SERIAL.println(F("[EV] LOST_TSYNC"));
+      break;
+    case EV_RESET:
+      DEBUG_SERIAL.println(F("[EV] RESET"));
+      break;
+    case EV_RXCOMPLETE:
+      DEBUG_SERIAL.println(F("[EV] RXCOMPLETE"));
+      break;
+    case EV_LINK_DEAD:
+      DEBUG_SERIAL.println(F("[EV] LINK_DEAD"));
+      break;
+    case EV_LINK_ALIVE:
+      DEBUG_SERIAL.println(F("[EV] LINK_ALIVE"));
+      break;
+    default:
+      DEBUG_SERIAL.print(F("[EV] Unknown event: "));
+      DEBUG_SERIAL.println((unsigned) ev);
+      break;
+  }
+}
+
+// ===== SETUP =====
+void setup() {
+  // Initialize serial
+  DEBUG_SERIAL.begin(9600);
+  delay(100);
+
+  DEBUG_SERIAL.println(F("\n\n====================================="));
+  DEBUG_SERIAL.println(F("STM32F103C8 LoRaWAN OTAA JOIN TEST"));
+  DEBUG_SERIAL.println(F("Minimal - Join Only"));
+  DEBUG_SERIAL.println(F("=====================================\n"));
+
+  // Initialize SPI
+  DEBUG_SERIAL.println(F("[INIT] Configuring SPI..."));
+  SPI.setMOSI(PB15);
+  SPI.setMISO(PB14);
+  SPI.setSCLK(PB13);
+  SPI.begin();
+  pinMode(RFM95_INT, INPUT);
+  DEBUG_SERIAL.println(F("[INIT] SPI OK"));
+
+  // Reset RFM95
+  DEBUG_SERIAL.println(F("[INIT] Resetting RFM95..."));
+  pinMode(RFM95_RST, OUTPUT);
+  digitalWrite(RFM95_RST, HIGH);
+  delay(100);
+  digitalWrite(RFM95_RST, LOW);
+  delay(10);
+  digitalWrite(RFM95_RST, HIGH);
+  delay(100);
+  DEBUG_SERIAL.println(F("[INIT] RFM95 reset OK"));
+
+  // Initialize LMIC
+  DEBUG_SERIAL.println(F("[INIT] Starting LMIC os_init..."));
+  os_init();
+  DEBUG_SERIAL.println(F("[INIT] LMIC os_init OK"));
+
+  DEBUG_SERIAL.println(F("[INIT] Calling LMIC_reset..."));
+  LMIC_reset();
+  DEBUG_SERIAL.println(F("[INIT] LMIC_reset OK"));
+
+  // AS923-1 band configuration (923.2 MHz for Helium Thailand/Asia)
+  DEBUG_SERIAL.println(F("[INIT] Configuring AS923-1 band (923.2 MHz)..."));
+  
+  // Disable all channels first
+  for (int c = 0; c < 8; ++c) {
+    LMIC_disableChannel(c);
+  }
+  
+  // Enable only Channel 0: 923.2 MHz (Helium primary)
+  LMIC_enableChannel(0);
+  
+  // Set data rate and TX power
+  LMIC_setDrTxpow(DR_SF7, 14);  // SF7, 14dBm
+  
+  DEBUG_SERIAL.println(F("[INIT] AS923-1 OK - Channel 0 (923.2 MHz) enabled"));
+
+  // Start OTAA join
+  DEBUG_SERIAL.println(F("[INIT] Starting OTAA join..."));
+  joinStartTime = millis();
+  LMIC_startJoining();
+  DEBUG_SERIAL.println(F("[INIT] OTAA join request sent\n"));
+
+  DEBUG_SERIAL.println(F("╔════════════════════════════════════╗"));
+  DEBUG_SERIAL.println(F("║ AS923-1 (923.2 MHz) - Helium Join  ║"));
+  DEBUG_SERIAL.println(F("║  Waiting for response from gateway... ║"));
+  DEBUG_SERIAL.println(F("╚════════════════════════════════════╝\n"));
+}
+
+// ===== MAIN LOOP =====
+void loop() {
+  // Process LMIC events
+  os_runloop_once();
+
+  // Show status every 5 seconds if not joined
+  if (!joined && (millis() - lastStatusTime >= 5000)) {
+    lastStatusTime = millis();
+    unsigned long elapsedTime = (millis() - joinStartTime) / 1000;
+    DEBUG_SERIAL.print(F("[STATUS] Still joining... "));
+    DEBUG_SERIAL.print(elapsedTime);
+    DEBUG_SERIAL.println(F(" seconds"));
+  }
+
+  // If joined, just idle
+  if (joined) {
+    delay(1000);
+  }
+}
+
